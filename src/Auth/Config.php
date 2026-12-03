@@ -130,6 +130,14 @@ class Config
     }
 
     /**
+     * Empty the in-memory user cache (the session copy is left alone)
+     */
+    public static function clearUserCache(): void
+    {
+        static::$userCache = [];
+    }
+
+    /**
      * Get user cache
      * @param ?string $key
      * @return mixed|array<string, mixed>

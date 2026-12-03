@@ -704,6 +704,22 @@ class Auth
     }
 
     /**
+     * Forget everything this object learned about the current request.
+     *
+     * In a worker (Eien, FrankenPHP worker mode) one auth() object serves every
+     * request, so the resolved user must never carry over to the next visitor.
+     * Leaf calls this before each request. Config, the database connection and
+     * OAuth clients are kept.
+     */
+    public function resetRequestState(): void
+    {
+        $this->user = null;
+        $this->errorsArray = [];
+
+        Config::clearUserCache();
+    }
+
+    /**
      * Get the id of the currently authenticated user
      * @return string|int
      */
