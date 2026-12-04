@@ -171,7 +171,6 @@ function registerRoleMiddleware(Leaf\Auth $auth): void
 function runRoleMiddleware(string $name, $args)
 {
     $registered = (new ReflectionClass(Leaf\Router::class))->getProperty('namedMiddleware');
-    $registered->setAccessible(true);
 
     return $registered->getValue()[$name](is_array($args) ? $args : [$args]);
 }
