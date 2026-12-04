@@ -125,3 +125,59 @@ test('the reset clears errors and the in-memory user cache but keeps the connect
     $_SERVER['HTTP_AUTHORIZATION'] = 'Bearer ' . $tokens['worker-b'];
     expect($auth->user()->username)->toBe('worker-b');
 });
+
+/*
+| A middleware that turns a visitor away ends the request. In a worker that has
+| to happen without exit(), or every refused request would restart the worker.
+| The installed HTTP module may predate Halt, so a stand-in fills the gap.
+*/
+if (!class_exists('Leaf\Http\Halt')) {
+    eval('namespace Leaf\Http; class Halt extends \Error { public static function now(int $status = 0) { throw new static(); } }');
+}
+
+function refusedBy(string $middleware, array $arguments = []): array
+{
+    $responded = false;
+
+    auth()->middleware($middleware, function () use (&$responded) {
+        $responded = true;
+    });
+
+    $registered = (new ReflectionProperty(Leaf\Router::class, 'namedMiddleware'))->getValue()[$middleware];
+    $halted = false;
+
+    try {
+        $registered(...$arguments);
+    } catch (Leaf\Http\Halt $halt) {
+        $halted = true;
+    }
+
+    return [$responded, $halted];
+}
+
+test('a middleware that turns a visitor away halts the request without exiting', function () {
+    // what Leaf core sets while a worker is serving
+    Leaf\Config::set('worker', true);
+
+    unset($_SERVER['HTTP_AUTHORIZATION']);
+    auth()->resetRequestState();
+
+    expect(refusedBy('auth.required'))->toBe([true, true]);
+    expect(refusedBy('auth.verified'))->toBe([true, true]);
+    expect(refusedBy('is', [['admin']]))->toBe([true, true]);
+    expect(refusedBy('can', [['edit posts']]))->toBe([true, true]);
+
+    Leaf\Config::set('worker', null);
+});
+
+test('a middleware that lets the visitor through does not halt', function () {
+    Leaf\Config::set('worker', true);
+
+    unset($_SERVER['HTTP_AUTHORIZATION']);
+    auth()->resetRequestState();
+
+    // nobody is signed in, so the guest check passes
+    expect(refusedBy('auth.guest'))->toBe([false, false]);
+
+    Leaf\Config::set('worker', null);
+});
