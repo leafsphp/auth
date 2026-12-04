@@ -827,7 +827,7 @@ class Auth
             app()->registerMiddleware('auth.required', function () use ($callback) {
                 if (!$this->user()) {
                     $callback();
-                    exit;
+                    static::endRequest();
                 }
             });
 
@@ -838,7 +838,7 @@ class Auth
             app()->registerMiddleware('auth.guest', function () use ($callback) {
                 if ($this->user()) {
                     $callback();
-                    exit;
+                    static::endRequest();
                 }
 
                 auth()->clearErrors();
@@ -851,7 +851,7 @@ class Auth
             app()->registerMiddleware('is', function ($role) use ($callback) {
                 if (!$this->user() || $this->user()->isNot($role)) {
                     $callback($role);
-                    exit;
+                    static::endRequest();
                 }
             });
 
@@ -862,7 +862,7 @@ class Auth
             app()->registerMiddleware('isNot', function ($role) use ($callback) {
                 if (!$this->user() || $this->user()->is($role)) {
                     $callback($role);
-                    exit;
+                    static::endRequest();
                 }
             });
 
@@ -873,7 +873,7 @@ class Auth
             app()->registerMiddleware('can', function ($role) use ($callback) {
                 if (!$this->user() || $this->user()->cannot($role)) {
                     $callback($role);
-                    exit;
+                    static::endRequest();
                 }
             });
 
@@ -884,7 +884,7 @@ class Auth
             app()->registerMiddleware('cannot', function ($role) use ($callback) {
                 if (!$this->user() || $this->user()->can($role)) {
                     $callback($role);
-                    exit;
+                    static::endRequest();
                 }
             });
 
@@ -895,7 +895,7 @@ class Auth
             app()->registerMiddleware('auth.verified', function () use ($callback) {
                 if (!$this->user() || !$this->user()->isVerified()) {
                     $callback();
-                    exit;
+                    static::endRequest();
                 }
             });
 
@@ -906,7 +906,7 @@ class Auth
             app()->registerMiddleware('auth.unverified', function () use ($callback) {
                 if (!$this->user() || $this->user()->isVerified()) {
                     $callback();
-                    exit;
+                    static::endRequest();
                 }
             });
 
@@ -1098,5 +1098,20 @@ class Auth
     public function errors(): array
     {
         return $this->errorsArray;
+    }
+
+    /**
+     * Stop the request once a failed middleware's callback has responded.
+     * A worker has to outlive the request, so it is ended there without exiting.
+     *
+     * @return never
+     */
+    protected static function endRequest()
+    {
+        if (method_exists('Leaf\Http\Halt', 'now')) {
+            \Leaf\Http\Halt::now();
+        }
+
+        exit;
     }
 }

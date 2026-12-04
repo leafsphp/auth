@@ -34,7 +34,6 @@ register_shutdown_function(function () {
 });
 
 $deny = new ReflectionMethod(Leaf\Auth::class, 'denyAccess');
-$deny->setAccessible(true);
 $deny->invoke(null);
 
 echo 'NOT-STOPPED';
