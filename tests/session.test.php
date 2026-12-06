@@ -205,3 +205,30 @@ test('logout should remove auth info from session when session => true', functio
     expect($auth->user())->toBeNull();
     expect($_SESSION['auth']['user']['username'] ?? null)->toBeNull();
 });
+
+test('a session started before auth still gets the auth cookie config', function () {
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        $_SESSION = [];
+        session_destroy();
+    }
+
+    session_set_cookie_params(['secure' => false, 'httponly' => false, 'samesite' => '']);
+
+    $auth = authInstance();
+    $auth->config([
+        'session' => true,
+        'db.table' => 'users',
+        'session.cookie' => ['secure' => true, 'httponly' => true, 'samesite' => 'strict'],
+    ]);
+
+    // something else reads the session first, the way flash or CSRF would
+    \Leaf\Http\Session::get('anything');
+
+    $params = session_get_cookie_params();
+
+    expect($params['secure'])->toBeTrue();
+    expect($params['httponly'])->toBeTrue();
+    expect(strtolower($params['samesite']))->toBe('strict');
+
+    $auth->config(['session.cookie' => ['secure' => true, 'httponly' => true, 'samesite' => 'lax']]);
+});

@@ -35,7 +35,7 @@
         "php": "^8.2",
         "leafs/date": "^5.0",
         "leafs/password": "^5.0",
-        "leafs/session": "^5.0",
+        "leafs/session": "^5.1",
         "leafs/db": "^5.1",
         "firebase/php-jwt": "^7.1"
     },

@@ -75,10 +75,9 @@ class User
         if (Config::get('session') && $session) {
             $sessionLifetime = Config::get('session.lifetime');
 
-            if (session_status() !== PHP_SESSION_ACTIVE) {
-                session_set_cookie_params(Config::get('session.cookie'));
-                session_start();
-            }
+            // Session::start() applies the `session.cookie` config, so every
+            // session gets the same cookie no matter which code starts it
+            Session::start();
 
             if ($regenerate) {
                 session_regenerate_id();
