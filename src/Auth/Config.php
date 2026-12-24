@@ -71,6 +71,8 @@ class Config
         'session.cookie' => ['secure' => true, 'httponly' => true, 'samesite' => 'lax'],
 
         'token.lifetime' => 60 * 60 * 24 * 365,
+        'token.refresh.lifetime' => null, // null: 3 days longer than the access token
+        'token.refresh.extend' => false, // true: every refresh restarts the refresh token's lifetime
         'token.secret' => null,
 
         'redirect.login' => '/auth/login',

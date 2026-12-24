@@ -929,7 +929,7 @@ class Auth
         }
 
         try {
-            return (array) JWT::decode(
+            $payload = (array) JWT::decode(
                 $bearerToken,
                 new Key(Config::tokenSecret(), 'HS256')
             );
@@ -937,6 +937,65 @@ class Auth
             $this->errorsArray['token'] = $th->getMessage();
             return null;
         }
+
+        // tokens issued before 5.2 carry no type, so they stay valid as access tokens
+        if (($payload['token.type'] ?? 'access') !== 'access') {
+            $this->errorsArray['token'] = 'Invalid token type';
+            return null;
+        }
+
+        return $payload;
+    }
+
+    /**
+     * Exchange a refresh token for a new token pair
+     * ---
+     * Read the new pair from `tokens()` or `data()`. The new refresh token keeps
+     * the deadline of the one it replaces, unless `token.refresh.extend` is on.
+     *
+     * @param string|null $token The refresh token, defaults to the request's bearer token
+     * @return bool
+     */
+    public function refresh(?string $token = null): bool
+    {
+        $this->errorsArray = [];
+
+        if (Config::get('session')) {
+            $this->errorsArray['token'] = 'Refresh tokens are not available with session auth';
+            return false;
+        }
+
+        $token ??= $this->getTokenFromRequest();
+
+        if ($token === null) {
+            return false;
+        }
+
+        try {
+            $payload = (array) JWT::decode($token, new Key(Config::tokenSecret(), 'HS256'));
+        } catch (Throwable $th) {
+            $this->errorsArray['token'] = $th->getMessage();
+            return false;
+        }
+
+        if (($payload['token.type'] ?? null) !== 'refresh') {
+            $this->errorsArray['token'] = 'Invalid token type';
+            return false;
+        }
+
+        $user = $this->find($payload['user.id']);
+
+        if (!$user) {
+            $this->errorsArray['token'] = 'User not found';
+            return false;
+        }
+
+        // when extending, the user mints a pair with full lifetimes, like a new login
+        $this->user = Config::get('token.refresh.extend')
+            ? $user
+            : $user->renewTokens($payload['exp'] ?? null);
+
+        return true;
     }
 
     /**

@@ -330,11 +330,41 @@ class User
     public function tokens(): array
     {
         if (!isset($this->tokens['access'])) {
+            $refreshLifetime = Config::get('token.refresh.lifetime');
+
+            if ($refreshLifetime !== null) {
+                $refreshExpiry = $this->expiryFromLifetime($refreshLifetime);
+            } else {
+                $refreshExpiry = $this->tokenLifetime === null ? null : $this->tokenLifetime + 259200;
+            }
+
             $this->tokens['access'] = $this->generateToken($this->tokenLifetime);
-            $this->tokens['refresh'] = $this->generateToken($this->tokenLifetime === null ? null : $this->tokenLifetime + 259200);
+            $this->tokens['refresh'] = $this->generateToken($refreshExpiry, 'refresh');
         }
 
         return $this->tokens;
+    }
+
+    /**
+     * Mint a new token pair that ends no later than the refresh token it came from
+     * @param int|null $refreshExpiry Expiry of the refresh token being used, null for never
+     * @return User
+     */
+    public function renewTokens(?int $refreshExpiry): User
+    {
+        $accessExpiry = $this->tokenLifetime;
+
+        // a stolen refresh token must not be able to outlive its own deadline
+        if ($refreshExpiry !== null) {
+            $accessExpiry = min($accessExpiry ?? $refreshExpiry, $refreshExpiry);
+        }
+
+        $this->tokens = [
+            'access' => $this->generateToken($accessExpiry),
+            'refresh' => $this->generateToken($refreshExpiry, 'refresh'),
+        ];
+
+        return $this;
     }
 
     /**
@@ -364,9 +394,10 @@ class User
     /**
      * Generate a new JWT for the user
      * @param int|null $tokenLifetime Expiry timestamp, null for a token that never expires
+     * @param string $type 'access' or 'refresh'
      * @return string
      */
-    public function generateToken($tokenLifetime): string
+    public function generateToken($tokenLifetime, string $type = 'access'): string
     {
         $userIdKey = Config::get('id.key');
         $secretPhrase = Config::tokenSecret();
@@ -375,6 +406,7 @@ class User
             'user.id' => $this->data[$userIdKey],
             'iat' => time(),
             'iss' => $_SERVER['HTTP_HOST'] ?? 'localhost',
+            'token.type' => $type,
         ];
 
         if ($tokenLifetime !== null) {
