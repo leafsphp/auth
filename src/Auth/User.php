@@ -48,8 +48,8 @@ class User
     protected array $tokens = [];
 
     /**
-     * Expiry used when tokens are lazily minted
-     * @var int
+     * Expiry timestamp used when tokens are lazily minted, null for never
+     * @var int|null
      */
     protected $tokenLifetime;
 
@@ -70,10 +70,10 @@ class User
     {
         $this->data = $data;
 
-        $sessionLifetime = Config::get('token.lifetime');
+        $tokenLifetime = Config::get('token.lifetime');
 
         if (Config::get('session') && $session) {
-            $sessionLifetime = Config::get('session.lifetime');
+            $sessionLifetime = $tokenLifetime = Config::get('session.lifetime');
 
             // Session::start() applies the `session.cookie` config, so every
             // session gets the same cookie no matter which code starts it
@@ -106,11 +106,7 @@ class User
             }
         }
 
-        $sessionLifetime = $sessionLifetime && !is_numeric($sessionLifetime)
-            ? strtotime($sessionLifetime)
-            : (time() + intval($sessionLifetime));
-
-        $this->tokenLifetime = $sessionLifetime;
+        $this->tokenLifetime = $this->expiryFromLifetime($tokenLifetime);
 
         if (function_exists('crash')) {
             crash()->context(['user' => array_filter([
@@ -335,15 +331,39 @@ class User
     {
         if (!isset($this->tokens['access'])) {
             $this->tokens['access'] = $this->generateToken($this->tokenLifetime);
-            $this->tokens['refresh'] = $this->generateToken($this->tokenLifetime + 259200);
+            $this->tokens['refresh'] = $this->generateToken($this->tokenLifetime === null ? null : $this->tokenLifetime + 259200);
         }
 
         return $this->tokens;
     }
 
     /**
+     * Turn a configured lifetime into an expiry timestamp
+     * @param int|string|null $lifetime Seconds or a relative time like '1 hour', 0 for never
+     * @return int|null Null when the token should never expire
+     */
+    protected function expiryFromLifetime($lifetime): ?int
+    {
+        if (!$lifetime) {
+            return null;
+        }
+
+        if (is_numeric($lifetime)) {
+            return time() + intval($lifetime);
+        }
+
+        $expiry = strtotime($lifetime);
+
+        if (!$expiry) {
+            throw new Exception('Invalid token lifetime');
+        }
+
+        return $expiry;
+    }
+
+    /**
      * Generate a new JWT for the user
-     * @param int $tokenLifetime
+     * @param int|null $tokenLifetime Expiry timestamp, null for a token that never expires
      * @return string
      */
     public function generateToken($tokenLifetime): string
@@ -354,9 +374,12 @@ class User
         $payload = [
             'user.id' => $this->data[$userIdKey],
             'iat' => time(),
-            'exp' => $tokenLifetime,
             'iss' => $_SERVER['HTTP_HOST'] ?? 'localhost',
         ];
+
+        if ($tokenLifetime !== null) {
+            $payload['exp'] = $tokenLifetime;
+        }
 
         return JWT::encode($payload, $secretPhrase, 'HS256');
     }

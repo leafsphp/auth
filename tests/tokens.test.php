@@ -153,3 +153,31 @@ test('middleware redirect targets are configurable', function () {
     expect(Config::get('redirect.guest'))->toBe('/');
     Config::set(['redirect.guest' => '/dashboard']);
 });
+
+test('a token lifetime of 0 never expires', function () {
+    Config::set(['token.secret' => str_repeat('k', 64), 'token.lifetime' => 0]);
+
+    $tokens = (new \Leaf\Auth\User(['id' => 1, 'email' => 'never@example.com'], false))->tokens();
+
+    foreach ($tokens as $token) {
+        expect(json_decode(base64_decode(explode('.', $token)[1]), true))->not->toHaveKey('exp');
+    }
+});
+
+test('an unreadable token lifetime throws', function () {
+    Config::set(['token.lifetime' => 'not a time']);
+
+    expect(fn () => new \Leaf\Auth\User(['id' => 1, 'email' => 'bad@example.com'], false))
+        ->toThrow(Exception::class, 'Invalid token lifetime');
+});
+
+test('tokens read in session mode expire with the session lifetime', function () {
+    Config::set(['token.secret' => str_repeat('k', 64), 'session' => true, 'session.lifetime' => 3600]);
+
+    $token = (new \Leaf\Auth\User(['id' => 1, 'email' => 'session@example.com']))->tokens()['access'];
+    $payload = json_decode(base64_decode(explode('.', $token)[1]), true);
+
+    Config::set(['session' => false, 'session.lifetime' => 60 * 60 * 24]);
+
+    expect($payload['exp'] - $payload['iat'])->toBeLessThanOrEqual(3601);
+});
